@@ -95,6 +95,32 @@ $errors = [];
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
+    // P14 (E.2): menerima aksi formulir.
+    $aksiForm = is_string($_POST["aksi"] ?? null) ? $_POST["aksi"] : "";
+    $idUpdate = null;
+
+    // P14 (E.2): memastikan aksi formulir sesuai dengan operasi yang diizinkan.
+    if (!in_array($aksiForm, ["tambah", "update"], true)) {
+        $_SESSION["form_errors"] = ["Aksi formulir tidak valid. Tidak ada perubahan data yang dilakukan."];
+        $_SESSION["blokir_form"] = true;
+        header("Location: index.php#contact");
+        exit;
+    }
+
+    // P14 (E.3): memvalidasi primary key sebelum proses UPDATE.
+    if ($aksiForm === "update") {
+        $idInput = is_string($_POST["id"] ?? null) ? trim($_POST["id"]) : "";
+        $idUpdate = filter_var($idInput, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+
+        if ($idUpdate === false) {
+            $_SESSION["form_errors"] = ["ID data tidak valid. Perubahan tidak dapat disimpan."];
+            $_SESSION["old_input"] = [];
+            $_SESSION["blokir_form"] = true;
+            header("Location: index.php#contact");
+            exit;
+        }
+    }
+
     // D.3 Mengambil data teks dari formulir.
     $nama = is_string($_POST["nama"] ?? null)
         ? trim($_POST["nama"])
@@ -135,6 +161,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             }
         }
     }
+
+    // P14 (F.2): menghilangkan pilihan ganda dan menyusun ulang indeks.
+    $minatValid = array_values(array_unique($minatValid));
 
     // PENGUJIAN SEMENTARA D.3: hapus tanda // di depan baris di bawah untuk
     // melihat hasil normalisasi, lalu beri // lagi atau hapus setelah selesai uji.
@@ -224,6 +253,68 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $_SESSION["form_errors"] = $errors;
         $_SESSION["old_input"] = $oldInput;
         unset($_SESSION["status_validasi"]);
+    } elseif ($aksiForm === "update") {
+        // P14 (G.1): memastikan record dengan primary key tersebut ada.
+        $sqlCek = "SELECT id FROM `$namaTabel` WHERE id = ?";
+        $stmtCek = mysqli_prepare($koneksi, $sqlCek);
+        $recordAda = false;
+
+        if ($stmtCek) {
+            mysqli_stmt_bind_param($stmtCek, "i", $idUpdate);
+
+            if (mysqli_stmt_execute($stmtCek)) {
+                $hasilCek = mysqli_stmt_get_result($stmtCek);
+                $recordAda = $hasilCek && mysqli_num_rows($hasilCek) === 1;
+
+                if ($hasilCek) mysqli_free_result($hasilCek);
+            }
+
+            mysqli_stmt_close($stmtCek);
+        }
+
+        if (!$recordAda) {
+            $_SESSION["form_errors"] = ["Data yang akan diubah tidak ditemukan atau tidak dapat diperiksa."];
+            $_SESSION["old_input"] = $oldInput;
+        } else {
+            // P14 (G.2): menyusun kueri UPDATE.
+            $sqlUpdate = "UPDATE `$namaTabel` SET nama = ?, email = ?, semester = ?, tanggal = ?,
+                jenis_pesan = ?, minat = ?, prodi = ?, pesan = ? WHERE id = ?";
+
+            // P14 (G.3): menyiapkan statement.
+            $stmtUpdate = mysqli_prepare($koneksi, $sqlUpdate);
+
+            if ($stmtUpdate) {
+                // P14 (G.4): mengikat parameter.
+                mysqli_stmt_bind_param(
+                    $stmtUpdate,
+                    "ssisssssi",
+                    $nama,
+                    $email,
+                    $semesterValid,
+                    $tanggal,
+                    $jenisPesan,
+                    $minat,
+                    $prodi,
+                    $pesan,
+                    $idUpdate
+                );
+
+                // P14 (G.5): menjalankan kueri UPDATE.
+                if (mysqli_stmt_execute($stmtUpdate)) {
+                    $_SESSION["status_validasi"] = "Perubahan data berhasil disimpan.";
+                    unset($_SESSION["form_errors"], $_SESSION["old_input"]);
+                } else {
+                    $_SESSION["form_errors"] = ["Perubahan data gagal disimpan ke database."];
+                    $_SESSION["old_input"] = $oldInput;
+                }
+
+                mysqli_stmt_close($stmtUpdate);
+            } else {
+                // P14 (G.6): kueri gagal disiapkan.
+                $_SESSION["form_errors"] = ["Kueri UPDATE gagal disiapkan."];
+                $_SESSION["old_input"] = $oldInput;
+            }
+        }
     } else {
         // E.1 Menyiapkan kueri INSERT.
         $sqlInsert = "INSERT INTO `$namaTabel`
@@ -277,7 +368,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     // F.2 PRG: mengarahkan kembali browser ke halaman GET.
-    header("Location: index.php#contact");
+    // P14 (H.2): PRG; konteks edit dipertahankan jika proses UPDATE gagal.
+    $updateGagal = ($aksiForm === "update" && count($_SESSION["form_errors"] ?? []) > 0);
+
+    $tujuan = $updateGagal
+        ? "index.php?id=" . $idUpdate . "#contact"
+        : "index.php#contact";
+
+    header("Location: " . $tujuan);
     exit;
 }
 
@@ -285,21 +383,27 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 $errors = $_SESSION["form_errors"] ?? [];
 $statusValidasi = $_SESSION["status_validasi"] ?? "";
 $oldInput = $_SESSION["old_input"] ?? [];
+// P14 (H.5)
+$hasOldInput = isset($_SESSION["old_input"]);
+$blokirForm = $_SESSION["blokir_form"] ?? false;
 
 // Menghapus data sementara agar hanya ditampilkan satu kali.
 unset($_SESSION["form_errors"]);
 unset($_SESSION["status_validasi"]);
 unset($_SESSION["old_input"]);
+// P14 (H.5)
+unset($_SESSION["blokir_form"]);
 
 // P13 (Bagian G.1): Menentukan mode formulir dan status record.
 $modeEdit = isset($_GET["id"]);
 $recordDitemukan = ($dataEdit !== null);
 
 // Menentukan sumber nilai awal formulir.
-$nilaiForm = $recordDitemukan ? $dataEdit : $oldInput;
+// P14 (I.3): isian terakhir diprioritaskan jika proses sebelumnya gagal.
+$nilaiForm = ($recordDitemukan && !$hasOldInput) ? $dataEdit : $oldInput;
 
 // P13 (Bagian G.2): Mengubah data minat dari database menjadi larik.
-$minatForm = $recordDitemukan
+$minatForm = ($recordDitemukan && !$hasOldInput)
     ? array_map("trim", explode(",", $dataEdit["minat"]))
     : ($oldInput["minat"] ?? []);
 // =====================================================================
@@ -469,10 +573,18 @@ $teknologiWeb = ["HTML", "CSS", "JavaScript", "PHP", "MySQL"];
       <?php endif; ?>
 
       <!-- P13 (G.5): atribut form dibedakan menurut mode tambah/edit -->
+      <?php if (!$blokirForm): ?>
       <form id="contactForm" class="js-contact-form <?= $modeEdit ? 'form-edit' : 'form-tambah' ?>"
         <?= !$modeEdit ? 'data-validation="contact"' : '' ?>
-        action="index.php" method="post" novalidate
-        <?= $modeEdit ? 'onsubmit="return false;"' : '' ?>>
+        action="index.php" method="post" novalidate>
+        <!-- P14 (D.3): aksi formulir dan primary key -->
+        <?php if ($modeEdit && $recordDitemukan): ?>
+          <input type="hidden" name="aksi" value="update" />
+          <input type="hidden" name="id" value="<?= bersihkan($dataEdit["id"]); ?>" />
+        <?php elseif (!$modeEdit): ?>
+          <input type="hidden" name="aksi" value="tambah" />
+        <?php endif; ?>
+
         <p class="form-feedback" data-form-feedback aria-live="polite"></p>
 
         <div class="form-group">
@@ -533,17 +645,16 @@ $teknologiWeb = ["HTML", "CSS", "JavaScript", "PHP", "MySQL"];
           <textarea class="input-form" id="pesan" name="pesan" maxlength="300" placeholder="Tulis pesan Anda" required><?= bersihkan($nilaiForm["pesan"] ?? "") ?></textarea>
         </div>
 
-        <!-- P13 (G.5): tombol hanya tampil pada mode tambah -->
-        <?php if ($modeEdit): ?>
-          <p>
-            Formulir edit sedang dalam tahap penyajian data.
-            Penyimpanan perubahan akan diterapkan pada P14.
-          </p>
-        <?php else: ?>
+        <!-- P14 (D.4): tombol dibedakan menurut mode formulir -->
+        <?php if ($modeEdit && $recordDitemukan): ?>
+          <button type="submit">Simpan Perubahan</button>
+          <a href="index.php#contact">Batal</a>
+        <?php elseif (!$modeEdit): ?>
           <button type="submit">Kirim</button>
           <button type="reset">Batal</button>
         <?php endif; ?>
       </form>
+      <?php endif; ?>
 
       <!-- P13 (E.3): pesan hasil validasi dan pengambilan record -->
       <?php if (isset($_GET["id"])): ?>
