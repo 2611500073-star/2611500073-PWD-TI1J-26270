@@ -136,35 +136,11 @@ section {
   line-height: 1.5;
 }
 
-#about ol,
-#about ul {
+#about ol {
   color: #333333;
   margin: 8px 0;
   padding: 8px 24px;
   border: 1px solid #e6e6e6;
-}
-
-/* Tabel data (P9: larik multidimensi) */
-.tabel-bungkus {
-  overflow-x: auto;
-  margin: 8px 0;
-}
-
-.tabel-data {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.tabel-data th,
-.tabel-data td {
-  border: 1px solid #cbd5e1;
-  padding: 8px;
-  text-align: left;
-}
-
-.tabel-data th {
-  background-color: #003366;
-  color: #ffffff;
 }
 
 /* Bagian Kontak */
@@ -233,13 +209,8 @@ footer p {
   margin: 0;
 }
 
-/* Pesan umpan balik formulir */
 .form-feedback-error {
   color: #c62828;
-}
-
-ul.form-feedback-error {
-  padding-left: 24px;
 }
 
 .form-feedback-success {

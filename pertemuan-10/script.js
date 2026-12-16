@@ -14,48 +14,51 @@ if (navToggle && navMenu) {
 }
 
 // Validasi formulir Kontak.
-// Formulir dikenali dari atribut data-validation="contact",
-// dan pesan umpan balik dari atribut data-form-feedback.
+// Selector menggunakan atribut/class, bukan ID formulir tertentu,
+// sehingga formulir lain dapat ditambahkan dengan ID yang berbeda.
 const contactForms = document.querySelectorAll(
   'form[data-validation="contact"]',
 );
 
 contactForms.forEach((contactForm) => {
   const formFeedback = contactForm.querySelector("[data-form-feedback]");
-
   const ambilInput = (nama) => contactForm.elements.namedItem(nama);
-
-  const aturPesan = (teks, kelas) => {
-    if (formFeedback) {
-      formFeedback.textContent = teks;
-      formFeedback.className = kelas;
-    }
-  };
 
   contactForm.addEventListener("submit", (event) => {
     // Mencegah pengiriman otomatis sebelum seluruh validasi selesai.
     event.preventDefault();
 
-    const nama = ambilInput("nama").value.trim();
-    const email = ambilInput("email").value.trim();
+    const namaInput = ambilInput("nama");
+    const emailInput = ambilInput("email");
     const semesterInput = ambilInput("semester");
-    const semester = Number(semesterInput.value);
-    const tanggal = ambilInput("tanggal").value;
-    const prodi = ambilInput("prodi").value;
-    const pesan = ambilInput("pesan").value.trim();
-
+    const tanggalInput = ambilInput("tanggal");
+    const prodiInput = ambilInput("prodi");
+    const pesanInput = ambilInput("pesan");
     const jenisPesan = contactForm.querySelector(
       'input[name="jenis_pesan"]:checked',
     );
-
-    // indexGet.php memakai name="minat", index.php memakai name="minat[]".
     const topikDipilih = contactForm.querySelectorAll(
-      'input[name="minat"]:checked, input[name="minat[]"]:checked',
+      'input[name="minat[]"]:checked',
     );
 
-    const tampilkanKesalahan = (teks) => aturPesan(teks, "form-feedback-error");
+    const nama = namaInput.value.trim();
+    const email = emailInput.value.trim();
+    const semester = Number(semesterInput.value);
+    const tanggal = tanggalInput.value;
+    const prodi = prodiInput.value;
+    const pesan = pesanInput.value.trim();
 
-    aturPesan("", "form-feedback");
+    const tampilkanKesalahan = (pesanKesalahan) => {
+      if (formFeedback) {
+        formFeedback.textContent = pesanKesalahan;
+        formFeedback.className = "form-feedback-error";
+      }
+    };
+
+    if (formFeedback) {
+      formFeedback.textContent = "";
+      formFeedback.className = "form-feedback";
+    }
 
     if (nama.length < 3 || nama.length > 50) {
       tampilkanKesalahan("Nama lengkap harus diisi 3 sampai 50 karakter.");
@@ -103,18 +106,22 @@ contactForms.forEach((contactForm) => {
       return;
     }
 
-    aturPesan("Form berhasil divalidasi.", "form-feedback-success");
-
     // Mengirim formulir setelah seluruh validasi JavaScript berhasil.
     // HTMLFormElement.submit() tidak memicu event submit kembali.
     contactForm.submit();
   });
 
   contactForm.addEventListener("reset", () => {
-    aturPesan("", "form-feedback");
+    if (formFeedback) {
+      formFeedback.textContent = "";
+      formFeedback.className = "form-feedback";
+    }
   });
 
   contactForm.addEventListener("input", () => {
-    aturPesan("", "form-feedback");
+    if (formFeedback) {
+      formFeedback.textContent = "";
+      formFeedback.className = "form-feedback";
+    }
   });
 });
